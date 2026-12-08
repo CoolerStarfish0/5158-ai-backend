@@ -218,6 +218,8 @@ export default async function handler(req, res) {
             adminAction,
             targetUser,
             workMode,
+            modelPreference,
+            thinkingMode,
             images
         } = req.body || {};
 
@@ -241,6 +243,19 @@ export default async function handler(req, res) {
 
         if (context !== undefined && (typeof context !== "string" || context.length > 16000)) {
             return res.status(400).json({ error: "Invalid conversation context." });
+        }
+
+        const allowedLocalModels = new Set([
+            "default", "deepseek-coder-v2", "codestral", "starcoder2",
+            "devstral", "granite-code", "codegemma", "gemma",
+            "mistral", "llama", "deepseek-r1"
+        ]);
+        if (modelPreference !== undefined && (typeof modelPreference !== "string" || !allowedLocalModels.has(modelPreference))) {
+            return res.status(400).json({ error: "Unsupported local model selection." });
+        }
+        const allowedThinkingModes = new Set(["off", "low", "medium", "high", "maximum"]);
+        if (thinkingMode !== undefined && (typeof thinkingMode !== "string" || !allowedThinkingModes.has(thinkingMode))) {
+            return res.status(400).json({ error: "Unsupported thinking mode." });
         }
 
         let validatedImages = [];
@@ -925,6 +940,8 @@ SECURITY RULES FOR PRIVATE MEMORIES:
                     body: JSON.stringify({
                         prompt: prompt.trim(),
                         system: finalSystem,
+                        modelPreference: modelPreference || "default",
+                        thinkingMode: thinkingMode || "medium",
                         ...(validatedImages.length ? { images: validatedImages } : {})
                     }),
 
