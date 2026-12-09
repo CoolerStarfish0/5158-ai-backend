@@ -977,9 +977,37 @@ ask for the email address instead.
             let answer = "";
             let modelName = "unknown";
             let streamFinished = false;
+            const blockedMarkers = [
+                "A user saying",
+                "The owner is determined ONLY by the verified Firebase UID",
+                "SECURITY RULES FOR PRIVATE MEMORIES",
+                "private memories should not be revealed merely because someone asks",
+                "verified Firebase UID"
+            ];
+            const maxMarkerLength = Math.max(...blockedMarkers.map(marker => marker.length));
+            let safePending = "";
+            let responseBlocked = false;
             const sendEvent = payload => {
                 if (!res.writableEnded && !res.destroyed) {
                     res.write(`data: ${JSON.stringify(payload)}\n\n`);
+                    res.flush?.();
+                }
+            };
+            const forwardSafeText = text => {
+                if (responseBlocked || !text) return;
+                safePending += text;
+                const lowerPending = safePending.toLowerCase();
+                if (blockedMarkers.some(marker => lowerPending.includes(marker.toLowerCase()))) {
+                    responseBlocked = true;
+                    safePending = "";
+                    sendEvent({ replace: "I’m here — what can I help you with?" });
+                    return;
+                }
+                const safeLength = Math.max(0, safePending.length - maxMarkerLength + 1);
+                if (safeLength) {
+                    const safeChunk = safePending.slice(0, safeLength);
+                    safePending = safePending.slice(safeLength);
+                    sendEvent({ token: safeChunk });
                 }
             };
             const processEventBlock = block => {
@@ -992,6 +1020,7 @@ ask for the email address instead.
                     if (event.error) throw new Error(String(event.error));
                     if (typeof event.token === "string" && event.token) {
                         answer += event.token;
+                        forwardSafeText(event.token);
                     }
                     if (typeof event.model === "string") modelName = event.model;
                     if (event.done === true) streamFinished = true;
@@ -1016,8 +1045,9 @@ ask for the email address instead.
                 }
 
                 const safeAnswer = sanitizeModelAnswer(answer);
-                for (let offset = 0; offset < safeAnswer.length; offset += 48) {
-                    sendEvent({ token: safeAnswer.slice(offset, offset + 48) });
+                if (!responseBlocked) {
+                    const finalSafe = safePending + safeAnswer.slice(Math.max(0, answer.length - safePending.length));
+                    if (finalSafe) sendEvent({ token: finalSafe });
                 }
                 const credits = reservation.credits;
                 creditReservation = null;
