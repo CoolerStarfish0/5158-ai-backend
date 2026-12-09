@@ -984,7 +984,6 @@ ask for the email address instead.
                 "private memories should not be revealed merely because someone asks",
                 "verified Firebase UID"
             ];
-            const maxMarkerLength = Math.max(...blockedMarkers.map(marker => marker.length));
             let safePending = "";
             let responseBlocked = false;
             const sendEvent = payload => {
@@ -1075,8 +1074,11 @@ ask for the email address instead.
 
                 const safeAnswer = sanitizeModelAnswer(answer);
                 if (!responseBlocked) {
-                    const finalSafe = safePending + safeAnswer.slice(Math.max(0, answer.length - safePending.length));
-                    if (finalSafe) sendEvent({ token: finalSafe });
+                    if (safeAnswer !== answer) {
+                        sendEvent({ replace: safeAnswer });
+                    } else if (safePending) {
+                        sendEvent({ token: safePending });
+                    }
                 }
                 const credits = reservation.credits;
                 creditReservation = null;
