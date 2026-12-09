@@ -963,7 +963,7 @@ ask for the email address instead.
         // ==========================================
 
         const upstreamContentType = response.headers.get("content-type") || "";
-        if (streamRequested === true && response.ok && upstreamContentType.includes("text/event-stream")) {
+        if (streamRequested === true && response.ok && /text\\/event-stream|application\\/(?:x-)?ndjson|application\\/jsonl/i.test(upstreamContentType)) {
             res.status(200);
             res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
             res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -1010,20 +1010,36 @@ ask for the email address instead.
                     sendEvent({ token: safeChunk });
                 }
             };
+            const processPayload = event => {
+                if (!event || typeof event !== "object") return;
+                if (event.error) throw new Error(String(event.error));
+                const token = typeof event.token === "string" ? event.token
+                    : typeof event.response === "string" ? event.response
+                    : typeof event.message?.content === "string" ? event.message.content
+                    : typeof event.delta?.content === "string" ? event.delta.content
+                    : "";
+                if (token) {
+                    answer += token;
+                    forwardSafeText(token);
+                }
+                if (typeof event.model === "string") modelName = event.model;
+                if (event.done === true) streamFinished = true;
+            };
             const processEventBlock = block => {
-                for (const line of block.split(/\r?\n/)) {
-                    if (!line.startsWith("data:")) continue;
-                    const raw = line.slice(5).trim();
-                    if (!raw) continue;
-                    let event;
-                    try { event = JSON.parse(raw); } catch { continue; }
-                    if (event.error) throw new Error(String(event.error));
-                    if (typeof event.token === "string" && event.token) {
-                        answer += event.token;
-                        forwardSafeText(event.token);
+                for (const line of block.split(/\\r?\\n/)) {
+                    const trimmed = line.trim();
+                    if (!trimmed) continue;
+                    const raw = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed;
+                    if (!raw || raw === "[DONE]") {
+                        if (raw === "[DONE]") streamFinished = true;
+                        continue;
                     }
-                    if (typeof event.model === "string") modelName = event.model;
-                    if (event.done === true) streamFinished = true;
+                    try {
+                        processPayload(JSON.parse(raw));
+                    } catch (error) {
+                        if (error instanceof SyntaxError) continue;
+                        throw error;
+                    }
                 }
             };
 
