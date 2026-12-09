@@ -265,7 +265,7 @@ export default async function handler(req, res) {
         const allowedLocalModels = new Set([
             "default", "deepseek-coder-v2", "codestral", "starcoder2",
             "devstral", "granite-code", "codegemma", "gemma",
-            "mistral", "llama", "deepseek-r1", "everyday"
+            "mistral", "llama", "deepseek-r1", "everyday", "qwen3-4b"
         ]);
         if (modelPreference !== undefined && (typeof modelPreference !== "string" || !allowedLocalModels.has(modelPreference))) {
             return res.status(400).json({ error: "Unsupported local model selection." });
@@ -901,7 +901,7 @@ ask for the email address instead.
         // ==========================================
 
         const finalSystem = [
-            modelPreference === "everyday" || !modelPreference
+            modelPreference === "everyday" || modelPreference === "qwen3-4b" || !modelPreference
                 ? "You are Axon, a friendly everyday assistant for casual conversation and schoolwork. Chat naturally, answer greetings like a person, explain school topics clearly at the student’s level, help with homework by teaching the steps, and keep replies concise unless more detail is useful."
                 : "",
             typeof system === "string" ? system : "",
