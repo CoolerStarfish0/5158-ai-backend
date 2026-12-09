@@ -1003,8 +1003,19 @@ ask for the email address instead.
                     sendEvent({ replace: "I’m here — what can I help you with?" });
                     return;
                 }
-                const safeLength = Math.max(0, safePending.length - maxMarkerLength + 1);
-                if (safeLength) {
+                let possibleMarkerSuffix = 0;
+                for (const marker of blockedMarkers) {
+                    const lowerMarker = marker.toLowerCase();
+                    const maxCheck = Math.min(safePending.length, lowerMarker.length - 1);
+                    for (let length = maxCheck; length > possibleMarkerSuffix; length--) {
+                        if (lowerPending.endsWith(lowerMarker.slice(0, length))) {
+                            possibleMarkerSuffix = length;
+                            break;
+                        }
+                    }
+                }
+                const safeLength = safePending.length - possibleMarkerSuffix;
+                if (safeLength > 0) {
                     const safeChunk = safePending.slice(0, safeLength);
                     safePending = safePending.slice(safeLength);
                     sendEvent({ token: safeChunk });
@@ -1049,7 +1060,8 @@ ask for the email address instead.
                     const { value, done } = await reader.read();
                     if (done) break;
                     pending += decoder.decode(value, { stream: true });
-                    const blocks = pending.split(/\r?\n\r?\n/);
+                    const delimiter = upstreamContentType.includes("text/event-stream") ? /\r?\n\r?\n/ : /\r?\n/;
+                    const blocks = pending.split(delimiter);
                     pending = blocks.pop() || "";
                     for (const block of blocks) processEventBlock(block);
                 }
