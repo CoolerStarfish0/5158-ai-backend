@@ -963,7 +963,7 @@ ask for the email address instead.
         // ==========================================
 
         const upstreamContentType = response.headers.get("content-type") || "";
-        if (streamRequested === true && response.ok && /text\\/event-stream|application\\/(?:x-)?ndjson|application\\/jsonl/i.test(upstreamContentType)) {
+        if (streamRequested === true && response.ok && (upstreamContentType.includes("text/event-stream") || upstreamContentType.includes("application/x-ndjson") || upstreamContentType.includes("application/ndjson") || upstreamContentType.includes("application/jsonl"))) {
             res.status(200);
             res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
             res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -1037,7 +1037,7 @@ ask for the email address instead.
                 if (event.done === true) streamFinished = true;
             };
             const processEventBlock = block => {
-                for (const line of block.split(/\\r?\\n/)) {
+                for (const line of block.split("\n")) {
                     const trimmed = line.trim();
                     if (!trimmed) continue;
                     const raw = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed;
@@ -1060,9 +1060,9 @@ ask for the email address instead.
                     const { value, done } = await reader.read();
                     if (done) break;
                     pending += decoder.decode(value, { stream: true });
-                    const delimiter = upstreamContentType.includes("text/event-stream") ? /\r?\n\r?\n/ : /\r?\n/;
-                    const blocks = pending.split(delimiter);
-                    pending = blocks.pop() || "";
+                    pending = pending.replaceAll("\\r\\n", "\\n");
+                    const delimiter = upstreamContentType.includes("text/event-stream") ? "\\n\\n" : "\\n";
+                    const blocks = pending.split(delimiter);                    pending = blocks.pop() || "";
                     for (const block of blocks) processEventBlock(block);
                 }
                 pending += decoder.decode();
