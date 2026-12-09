@@ -1060,9 +1060,10 @@ ask for the email address instead.
                     const { value, done } = await reader.read();
                     if (done) break;
                     pending += decoder.decode(value, { stream: true });
-                    pending = pending.replaceAll("\\r\\n", "\\n");
-                    const delimiter = upstreamContentType.includes("text/event-stream") ? "\\n\\n" : "\\n";
-                    const blocks = pending.split(delimiter);                    pending = blocks.pop() || "";
+                    pending = pending.replaceAll("\r\n", "\n");
+                    const delimiter = upstreamContentType.includes("text/event-stream") ? "\n\n" : "\n";
+                    const blocks = pending.split(delimiter);
+                    pending = blocks.pop() || "";
                     for (const block of blocks) processEventBlock(block);
                 }
                 pending += decoder.decode();
