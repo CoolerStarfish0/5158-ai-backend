@@ -1,5 +1,3 @@
-import crypto from "node:crypto";
-
 const ALLOWED_ORIGIN = "https://coolerstarfish0.github.io";
 
 function validTunnelUrl(value) {
@@ -12,13 +10,6 @@ function validTunnelUrl(value) {
     return url.origin;
 }
 
-function sameSecret(a, b) {
-    if (!a || !b) return false;
-    const left = Buffer.from(String(a));
-    const right = Buffer.from(String(b));
-    return left.length === right.length && crypto.timingSafeEqual(left, right);
-}
-
 export default async function handler(req, res) {
     const origin = req.headers.origin;
     if (origin && origin !== ALLOWED_ORIGIN) return res.status(403).json({ error: "Origin not allowed." });
@@ -26,25 +17,19 @@ export default async function handler(req, res) {
         res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
         res.setHeader("Vary", "Origin");
     }
-    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.setHeader("Cache-Control", "no-store");
 
     if (req.method === "OPTIONS") return res.status(204).end();
-    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
+    if (![ "GET", "POST" ].includes(req.method)) return res.status(405).json({ error: "Method not allowed." });
 
     try {
-        const expected = process.env.TUNNEL_SYNC_SECRET;
         const authorization = String(req.headers.authorization || "");
-        const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-        if (!expected || !sameSecret(supplied, expected)) {
-            return res.status(401).json({ error: "Tunnel registration is not authorized." });
-        }
-
-        const url = validTunnelUrl(req.body?.url);
-        if (!url) return res.status(400).json({ error: "Provide a valid HTTPS trycloudflare.com tunnel URL." });
-
+        const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+        if (!token) return res.status(401).json({ error: "Authentication required." });
         const { getApps, initializeApp, cert } = await import("firebase-admin/app");
+        const { getAuth } = await import("firebase-admin/auth");
         const { getFirestore, FieldValue } = await import("firebase-admin/firestore");
         let app = getApps().find(item => item.name === "[DEFAULT]");
         if (!app) {
@@ -53,13 +38,30 @@ export default async function handler(req, res) {
             app = initializeApp({ credential: cert(JSON.parse(raw)) });
         }
 
-        await getFirestore(app).collection("privateConfig").doc("localAI").set({
+        const auth = getAuth(app);
+        let decoded;
+        try { decoded = await auth.verifyIdToken(token); } catch { return res.status(401).json({ error: "Invalid or expired login session." }); }
+        const ownerUid = process.env.OWNER_UID;
+        const db = getFirestore(app);
+        const rankSnapshot = decoded.uid === ownerUid ? null : await db.collection("userRanks").doc(decoded.uid).get();
+        const isAllowed = decoded.firebase?.sign_in_provider !== "anonymous" && (decoded.uid === ownerUid || String(rankSnapshot?.data()?.rank || "").toUpperCase() === "ADMIN");
+        if (!isAllowed) return res.status(403).json({ error: "Owner or Admin access required." });
+        const configRef = db.collection("privateConfig").doc("localAI");
+        if (req.method === "GET") {
+            const saved = await configRef.get();
+            const savedUrl = saved.exists ? validTunnelUrl(saved.data()?.url) : null;
+            const fallback = validTunnelUrl(process.env.LOCAL_AI_URL);
+            return res.status(200).json({ url: savedUrl || fallback || "", source: savedUrl ? "firestore" : "environment" });
+        }
+        const url = validTunnelUrl(req.body?.url);
+        if (!url) return res.status(400).json({ error: "Provide a valid HTTPS trycloudflare.com tunnel URL." });
+        await configRef.set({
             url,
             updatedAt: FieldValue.serverTimestamp(),
-            updatedBy: "tunnel-sync"
+            updatedBy: decoded.uid
         }, { merge: true });
 
-        return res.status(200).json({ success: true, registered: true });
+        return res.status(200).json({ success: true, registered: true, url });
     } catch (error) {
         console.error("Tunnel URL registration failed:", error);
         return res.status(500).json({ error: "Could not save the Cloudflare Tunnel URL." });
