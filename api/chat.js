@@ -265,7 +265,7 @@ export default async function handler(req, res) {
         const allowedLocalModels = new Set([
             "default", "deepseek-coder-v2", "codestral", "starcoder2",
             "devstral", "granite-code", "codegemma", "gemma",
-            "mistral", "llama", "deepseek-r1", "everyday", "qwen3-4b",
+            "mistral", "llama", "deepseek-r1", "deepseek-r1-1.5b", "everyday", "qwen3-4b",
             "qwen4-smart", "qwen4-fast", "gpt-oss-20b"
         ]);
         if (modelPreference !== undefined && (typeof modelPreference !== "string" || !allowedLocalModels.has(modelPreference))) {
@@ -945,11 +945,13 @@ ask for the email address instead.
                     body: JSON.stringify({
                         prompt: prompt.trim(),
                         system: finalSystem,
-                        modelPreference: modelPreference === "qwen4-smart" || modelPreference === "qwen4-fast"
-                            ? "qwen4"
-                            : modelPreference === "gpt-oss-20b"
-                                ? "gpt-oss:20b"
-                                : (modelPreference || "everyday"),
+                        modelPreference: modelPreference === "deepseek-r1-1.5b"
+                            ? "deepseek-r1:1.5b"
+                            : modelPreference === "qwen4-smart" || modelPreference === "qwen4-fast"
+                                ? "qwen4"
+                                : modelPreference === "gpt-oss-20b"
+                                    ? "gpt-oss:20b"
+                                    : (modelPreference || "everyday"),
                         thinkingMode: modelPreference === "qwen4-smart"
                             ? "high"
                             : modelPreference === "qwen4-fast"
