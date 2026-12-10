@@ -265,7 +265,8 @@ export default async function handler(req, res) {
         const allowedLocalModels = new Set([
             "default", "deepseek-coder-v2", "codestral", "starcoder2",
             "devstral", "granite-code", "codegemma", "gemma",
-            "mistral", "llama", "deepseek-r1", "everyday", "qwen3-4b"
+            "mistral", "llama", "deepseek-r1", "everyday", "qwen3-4b",
+            "qwen4-smart", "qwen4-fast"
         ]);
         if (modelPreference !== undefined && (typeof modelPreference !== "string" || !allowedLocalModels.has(modelPreference))) {
             return res.status(400).json({ error: "Unsupported local model selection." });
@@ -944,8 +945,14 @@ ask for the email address instead.
                     body: JSON.stringify({
                         prompt: prompt.trim(),
                         system: finalSystem,
-                        modelPreference: modelPreference || "everyday",
-                        thinkingMode: thinkingMode || "medium",
+                        modelPreference: modelPreference === "qwen4-smart" || modelPreference === "qwen4-fast"
+                            ? "qwen4"
+                            : (modelPreference || "everyday"),
+                        thinkingMode: modelPreference === "qwen4-smart"
+                            ? "high"
+                            : modelPreference === "qwen4-fast"
+                                ? "off"
+                                : (thinkingMode || "medium"),
                         stream: streamRequested === true && validatedImages.length === 0,
                         ...(validatedImages.length ? { images: validatedImages } : {})
                     }),
