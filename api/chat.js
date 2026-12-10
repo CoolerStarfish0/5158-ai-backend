@@ -915,7 +915,7 @@ ask for the email address instead.
             "- At the end of implementation work, briefly report what changed, where it changed, what checks were run, and anything that remains untested or blocked.",
             "- Be respectful, collaborative, and direct. Do not scold the user, talk down to them, or make them do work that you can perform with available tools.",
             "- For casual questions, explanations, brainstorming, and learning requests, answer normally; do not force every conversation into coding-agent mode."
-        ].join("\\n");
+        ].join("\n");
 
         const finalSystem = [
             universalExecutionInstructions,
@@ -924,12 +924,12 @@ ask for the email address instead.
                 : "",
             typeof system === "string" ? system : "",
             typeof context === "string" && context.trim()
-                ? "RECENT CONVERSATION HISTORY (oldest first, newest last):\\n" + context
+                ? "RECENT CONVERSATION HISTORY (oldest first, newest last):\n" + context
                 : "",
             adminMemoryContext
-                ? "VERIFIED OWNER-ONLY MEMORY LOOKUP. Use only the supplied results; do not infer or invent memories.\\n" + adminMemoryContext
+                ? "VERIFIED OWNER-ONLY MEMORY LOOKUP. Use only the supplied results; do not infer or invent memories.\n" + adminMemoryContext
                 : ""
-        ].filter(Boolean).join("\\n\\n");
+        ].filter(Boolean).join("\n\n");
 
         // ==========================================
         // SEND TO LOCAL AXON
