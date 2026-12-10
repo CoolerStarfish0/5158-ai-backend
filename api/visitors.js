@@ -23,6 +23,9 @@ export default async function handler(req, res) {
         }
         const firebaseAuth = getAuth();
         const db = getFirestore();
+        const ownerUid = process.env.OWNER_UID;
+        const callerRankSnapshot = decodedToken && decodedToken.uid !== ownerUid ? await db.collection("userRanks").doc(decodedToken.uid).get() : null;
+        const hasPanelAccess = Boolean(decodedToken && decodedToken.firebase?.sign_in_provider !== "anonymous" && (decodedToken.uid === ownerUid || String(callerRankSnapshot?.data()?.rank || "").toUpperCase() === "ADMIN"));
         const authorization = req.headers.authorization || "";
         let decodedToken = null;
         if (authorization.startsWith("Bearer ")) {
@@ -34,9 +37,8 @@ export default async function handler(req, res) {
             return res.status(401).json({ error: "Authentication required" });
         }
         if (req.query?.mode === "chats") {
-            const ownerUid = process.env.OWNER_UID;
             if (req.method === "GET") {
-                if (!decodedToken || decodedToken.uid !== ownerUid || decodedToken.firebase?.sign_in_provider === "anonymous") return res.status(403).json({ error: "Owner access required" });
+                if (!hasPanelAccess) return res.status(403).json({ error: "Owner or Admin access required" });
                 const visitorId = String(req.query.visitorId || "");
                 if (!/^[A-Za-z0-9_-]{8,120}$/.test(visitorId)) return res.status(400).json({ error: "Invalid visitor" });
                 const snapshot = await db.collection("visitorLogs").doc(visitorId).collection("consentedChats").limit(100).get();
@@ -64,10 +66,7 @@ export default async function handler(req, res) {
             return res.status(200).json({ ok: true });
         }
         if (req.method === "GET") {
-            const ownerUid = process.env.OWNER_UID;
-            if (!decodedToken || !ownerUid || decodedToken.uid !== ownerUid || decodedToken.firebase?.sign_in_provider === "anonymous") {
-                return res.status(403).json({ error: "Owner access required" });
-            }
+            if (!hasPanelAccess) return res.status(403).json({ error: "Owner or Admin access required" });
             const snapshot = await db.collection("visitorLogs").orderBy("lastSeen", "desc").limit(200).get();
             const visitors = snapshot.docs.map(document => {
                 const data = document.data();
