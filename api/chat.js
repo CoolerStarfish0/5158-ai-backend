@@ -265,7 +265,7 @@ export default async function handler(req, res) {
         const allowedLocalModels = new Set([
             "default", "deepseek-coder-v2", "codestral", "starcoder2",
             "devstral", "granite-code", "codegemma", "gemma",
-            "mistral", "llama", "deepseek-r1", "deepseek-r1-1.5b", "everyday", "qwen3-4b",
+            "mistral", "llama", "deepseek-r1", "deepseek-r1-1.5b", "everyday", "qwen3-1.7b", "qwen3-4b",
             "qwen4-smart", "qwen4-fast", "gpt-oss-20b"
         ]);
         if (modelPreference !== undefined && (typeof modelPreference !== "string" || !allowedLocalModels.has(modelPreference))) {
@@ -902,7 +902,7 @@ ask for the email address instead.
         // ==========================================
 
         const finalSystem = [
-            modelPreference === "everyday" || modelPreference === "qwen3-4b" || !modelPreference
+            modelPreference === "everyday" || modelPreference === "qwen3-1.7b" || modelPreference === "qwen3-4b" || !modelPreference
                 ? "You are Axon, a friendly everyday assistant for casual conversation and schoolwork. Chat naturally, answer greetings like a person, explain school topics clearly at the student’s level, help with homework by teaching the steps, and keep replies concise unless more detail is useful."
                 : "",
             typeof system === "string" ? system : "",
@@ -945,7 +945,9 @@ ask for the email address instead.
                     body: JSON.stringify({
                         prompt: prompt.trim(),
                         system: finalSystem,
-                        modelPreference: modelPreference === "deepseek-r1-1.5b"
+                        modelPreference: modelPreference === "qwen3-1.7b"
+                            ? "qwen3:1.7b"
+                            : modelPreference === "deepseek-r1-1.5b"
                             ? "deepseek-r1:1.5b"
                             : modelPreference === "qwen4-smart" || modelPreference === "qwen4-fast"
                                 ? "qwen4"
