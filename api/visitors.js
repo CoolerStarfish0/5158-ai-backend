@@ -24,8 +24,6 @@ export default async function handler(req, res) {
         const firebaseAuth = getAuth();
         const db = getFirestore();
         const ownerUid = process.env.OWNER_UID;
-        const callerRankSnapshot = decodedToken && decodedToken.uid !== ownerUid ? await db.collection("userRanks").doc(decodedToken.uid).get() : null;
-        const hasPanelAccess = Boolean(decodedToken && decodedToken.firebase?.sign_in_provider !== "anonymous" && (decodedToken.uid === ownerUid || String(callerRankSnapshot?.data()?.rank || "").toUpperCase() === "ADMIN"));
         const authorization = req.headers.authorization || "";
         let decodedToken = null;
         if (authorization.startsWith("Bearer ")) {
@@ -36,6 +34,8 @@ export default async function handler(req, res) {
         } else if (req.method === "GET") {
             return res.status(401).json({ error: "Authentication required" });
         }
+        const callerRankSnapshot = decodedToken && decodedToken.uid !== ownerUid ? await db.collection("userRanks").doc(decodedToken.uid).get() : null;
+        const hasPanelAccess = Boolean(decodedToken && decodedToken.firebase?.sign_in_provider !== "anonymous" && (decodedToken.uid === ownerUid || String(callerRankSnapshot?.data()?.rank || "").toUpperCase() === "ADMIN"));
         if (req.query?.mode === "chats") {
             if (req.method === "GET") {
                 if (!hasPanelAccess) return res.status(403).json({ error: "Owner or Admin access required" });
