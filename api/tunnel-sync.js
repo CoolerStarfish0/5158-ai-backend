@@ -3,7 +3,7 @@ const ALLOWED_ORIGIN = "https://coolerstarfish0.github.io";
 function validBrandLogo(value) {
     if (value === null) return null;
     if (typeof value !== "string" || value.length > 850000) return undefined;
-    return /^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : undefined;
+    return /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : undefined;
 }
 
 function validTunnelUrl(value) {
