@@ -1,5 +1,11 @@
 const ALLOWED_ORIGIN = "https://coolerstarfish0.github.io";
 
+function validBrandLogo(value) {
+    if (value === null) return null;
+    if (typeof value !== "string" || value.length > 850000) return undefined;
+    return /^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : undefined;
+}
+
 function validTunnelUrl(value) {
     if (typeof value !== "string" || value.length > 300) return null;
     let url;
@@ -27,7 +33,7 @@ export default async function handler(req, res) {
     try {
         const authorization = String(req.headers.authorization || "");
         const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-        if (!token) return res.status(401).json({ error: "Authentication required." });
+        if (!token && req.query?.mode !== "branding") return res.status(401).json({ error: "Authentication required." });
         const { getApps, initializeApp, cert } = await import("firebase-admin/app");
         const { getAuth } = await import("firebase-admin/auth");
         const { getFirestore, FieldValue } = await import("firebase-admin/firestore");
@@ -39,10 +45,29 @@ export default async function handler(req, res) {
         }
 
         const auth = getAuth(app);
-        let decoded;
-        try { decoded = await auth.verifyIdToken(token); } catch { return res.status(401).json({ error: "Invalid or expired login session." }); }
+        let decoded = null;
+        if (token) {
+            try { decoded = await auth.verifyIdToken(token); } catch { return res.status(401).json({ error: "Invalid or expired login session." }); }
+        }
         const ownerUid = process.env.OWNER_UID;
         const db = getFirestore(app);
+
+        if (req.query?.mode === "branding") {
+            const brandingRef = db.collection("publicConfig").doc("branding");
+            if (req.method === "GET") {
+                const snapshot = await brandingRef.get();
+                const logo = snapshot.exists ? validBrandLogo(snapshot.data()?.logo) : null;
+                return res.status(200).json({ logo: typeof logo === "string" ? logo : null });
+            }
+            if (!decoded || !ownerUid || decoded.uid !== ownerUid || decoded.firebase?.sign_in_provider === "anonymous") {
+                return res.status(403).json({ error: "Only the Axon owner can change branding." });
+            }
+            const logo = validBrandLogo(req.body?.logo);
+            if (logo === undefined) return res.status(400).json({ error: "Invalid logo. Upload a PNG, JPG, or WebP image under the size limit." });
+            await brandingRef.set({ logo, updatedAt: FieldValue.serverTimestamp(), updatedBy: decoded.uid }, { merge: true });
+            return res.status(200).json({ success: true, logo });
+        }
+        if (!decoded) return res.status(401).json({ error: "Authentication required." });
         const rankSnapshot = decoded.uid === ownerUid ? null : await db.collection("userRanks").doc(decoded.uid).get();
         const isAllowed = decoded.firebase?.sign_in_provider !== "anonymous" && (decoded.uid === ownerUid || String(rankSnapshot?.data()?.rank || "").toUpperCase() === "ADMIN");
         if (!isAllowed) return res.status(403).json({ error: "Owner or Admin access required." });
