@@ -1,10 +1,6 @@
 import { getLocalAIConfig } from "../lib/local-ai-config.js";
 import dns from "node:dns/promises";
 import net from "node:net";
-import pdfParse from "pdf-parse";
-import mammoth from "mammoth";
-import ExcelJS from "exceljs";
-import AdmZip from "adm-zip";
 
 const MAX_CHAT_FILE_COUNT = 5;
 const MAX_CHAT_FILE_BYTES = 1024 * 1024;
@@ -45,14 +41,20 @@ async function extractUploadedFile(file) {
         return { summary, text: decoded.slice(0, MAX_EXTRACTED_FILE_TEXT), note: "" };
     }
     if (extension === "pdf") {
+        const pdfModule = await import("pdf-parse");
+        const pdfParse = pdfModule.default || pdfModule;
         const parsed = await pdfParse(buffer);
         return { summary, text: String(parsed.text || "").slice(0, MAX_EXTRACTED_FILE_TEXT), note: parsed.text ? "" : "No selectable text was found; this may be a scanned PDF." };
     }
     if (extension === "docx") {
+        const mammothModule = await import("mammoth");
+        const mammoth = mammothModule.default || mammothModule;
         const parsed = await mammoth.extractRawText({ buffer });
         return { summary, text: String(parsed.value || "").slice(0, MAX_EXTRACTED_FILE_TEXT), note: "" };
     }
     if (extension === "xlsx") {
+        const excelModule = await import("exceljs");
+        const ExcelJS = excelModule.default || excelModule;
         const workbook = new ExcelJS.Workbook();
         await workbook.xlsx.load(buffer);
         const sections = [];
@@ -70,6 +72,8 @@ async function extractUploadedFile(file) {
         return { summary, text: sections.join("\n\n").slice(0, MAX_EXTRACTED_FILE_TEXT), note: "" };
     }
     if (extension === "pptx" || extension === "odt") {
+        const zipModule = await import("adm-zip");
+        const AdmZip = zipModule.default || zipModule;
         const zip = new AdmZip(buffer);
         const entries = zip.getEntries();
         const targets = entries.filter(entry => extension === "pptx"
