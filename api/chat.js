@@ -430,7 +430,7 @@ export default async function handler(req, res) {
                 }
                 totalFileBytes += bytes.length;
                 if (totalFileBytes > MAX_CHAT_FILES_TOTAL_BYTES) {
-                    return res.status(400).json({ error: "Files must total 2 MB or less per message." });
+                    return res.status(400).json({ error: "Files must total 1.5 MB or less per message." });
                 }
                 validatedFiles.push({
                     name: file.name.slice(0, 180),
