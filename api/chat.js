@@ -966,8 +966,10 @@ ask for the email address instead.
                             ? "qwen3:1.7b"
                             : modelPreference === "deepseek-r1-1.5b"
                             ? "deepseek-r1:1.5b"
-                            : modelPreference === "qwen4-smart" || modelPreference === "qwen4-fast"
-                                ? "qwen4"
+                            : modelPreference === "qwen4-smart"
+                                ? "atomic-qwen4-smart"
+                                : modelPreference === "qwen4-fast"
+                                    ? "atomic-qwen4-fast"
                                 : modelPreference === "gpt-oss-20b"
                                     ? "gpt-oss:20b"
                                     : (modelPreference || "everyday"),
