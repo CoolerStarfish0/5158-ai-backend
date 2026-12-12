@@ -3,12 +3,12 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import AdmZip from "adm-zip";
 
 const MAX_CHAT_FILE_COUNT = 5;
 const MAX_CHAT_FILE_BYTES = 1024 * 1024;
-const MAX_CHAT_FILES_TOTAL_BYTES = 2 * 1024 * 1024;
+const MAX_CHAT_FILES_TOTAL_BYTES = 1536 * 1024;
 const MAX_EXTRACTED_FILE_TEXT = 80000;
 
 function decodeXmlText(value) {
@@ -52,12 +52,20 @@ async function extractUploadedFile(file) {
         const parsed = await mammoth.extractRawText({ buffer });
         return { summary, text: String(parsed.value || "").slice(0, MAX_EXTRACTED_FILE_TEXT), note: "" };
     }
-    if (extension === "xlsx" || extension === "xls" || extension === "ods") {
-        const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true });
+    if (extension === "xlsx") {
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(buffer);
         const sections = [];
-        for (const sheetName of workbook.SheetNames.slice(0, 8)) {
-            const sheet = workbook.Sheets[sheetName];
-            sections.push("SHEET: " + sheetName + "\n" + XLSX.utils.sheet_to_csv(sheet, { blankrows: false }).slice(0, 12000));
+        for (const sheet of workbook.worksheets.slice(0, 8)) {
+            const rows = [];
+            sheet.eachRow({ includeEmpty: false }, row => {
+                rows.push(row.values.slice(1).map(value => {
+                    if (value && typeof value === "object" && value.text) return String(value.text);
+                    if (value && typeof value === "object" && value.result !== undefined) return String(value.result);
+                    return value == null ? "" : String(value);
+                }).join("\t"));
+            });
+            sections.push("SHEET: " + sheet.name + "\n" + rows.join("\n").slice(0, 12000));
         }
         return { summary, text: sections.join("\n\n").slice(0, MAX_EXTRACTED_FILE_TEXT), note: "" };
     }
