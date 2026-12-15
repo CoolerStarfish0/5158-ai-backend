@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+
 const ALLOWED_ORIGIN = "https://coolerstarfish0.github.io";
 
 function validBrandLogo(value) {
@@ -33,6 +35,14 @@ export default async function handler(req, res) {
     try {
         const authorization = String(req.headers.authorization || "");
         const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+        const syncSecret = process.env.TUNNEL_SYNC_SECRET || "";
+        const suppliedSecret = Buffer.from(token);
+        const expectedSecret = Buffer.from(syncSecret);
+        const trustedTunnelSync = req.method === "POST" &&
+            req.query?.mode !== "branding" &&
+            !!syncSecret &&
+            suppliedSecret.length === expectedSecret.length &&
+            timingSafeEqual(suppliedSecret, expectedSecret);
         if (!token && req.query?.mode !== "branding") return res.status(401).json({ error: "Authentication required." });
         const { getApps, initializeApp, cert } = await import("firebase-admin/app");
         const { getAuth } = await import("firebase-admin/auth");
@@ -46,7 +56,7 @@ export default async function handler(req, res) {
 
         const auth = getAuth(app);
         let decoded = null;
-        if (token) {
+        if (token && !trustedTunnelSync) {
             try { decoded = await auth.verifyIdToken(token); } catch { return res.status(401).json({ error: "Invalid or expired login session." }); }
         }
         const ownerUid = process.env.OWNER_UID;
@@ -67,9 +77,9 @@ export default async function handler(req, res) {
             await brandingRef.set({ logo, updatedAt: FieldValue.serverTimestamp(), updatedBy: decoded.uid }, { merge: true });
             return res.status(200).json({ success: true, logo });
         }
-        if (!decoded) return res.status(401).json({ error: "Authentication required." });
-        const rankSnapshot = decoded.uid === ownerUid ? null : await db.collection("userRanks").doc(decoded.uid).get();
-        const isAllowed = decoded.firebase?.sign_in_provider !== "anonymous" && (decoded.uid === ownerUid || String(rankSnapshot?.data()?.rank || "").toUpperCase() === "ADMIN");
+        if (!decoded && !trustedTunnelSync) return res.status(401).json({ error: "Authentication required." });
+        const rankSnapshot = !decoded || decoded.uid === ownerUid ? null : await db.collection("userRanks").doc(decoded.uid).get();
+        const isAllowed = trustedTunnelSync || (decoded.firebase?.sign_in_provider !== "anonymous" && (decoded.uid === ownerUid || String(rankSnapshot?.data()?.rank || "").toUpperCase() === "ADMIN"));
         if (!isAllowed) return res.status(403).json({ error: "Owner or Admin access required." });
         const configRef = db.collection("privateConfig").doc("localAI");
         if (req.method === "GET") {
