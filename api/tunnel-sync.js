@@ -93,7 +93,7 @@ export default async function handler(req, res) {
         await configRef.set({
             url,
             updatedAt: FieldValue.serverTimestamp(),
-            updatedBy: decoded.uid
+            updatedBy: decoded?.uid || "local-tunnel-sync"
         }, { merge: true });
 
         return res.status(200).json({ success: true, registered: true, url });
