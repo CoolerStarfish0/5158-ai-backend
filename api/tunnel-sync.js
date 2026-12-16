@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 
 const ALLOWED_ORIGIN = "https://coolerstarfish0.github.io";
 
@@ -35,15 +35,24 @@ export default async function handler(req, res) {
     try {
         const authorization = String(req.headers.authorization || "");
         const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+        const mode = String(req.query?.mode || "");
         const syncSecret = process.env.TUNNEL_SYNC_SECRET || "";
         const suppliedSecret = Buffer.from(token);
         const expectedSecret = Buffer.from(syncSecret);
-        const trustedTunnelSync = req.method === "POST" &&
-            req.query?.mode !== "branding" &&
-            !!syncSecret &&
+        const secretMatches = !!syncSecret &&
             suppliedSecret.length === expectedSecret.length &&
             timingSafeEqual(suppliedSecret, expectedSecret);
-        if (!token && req.query?.mode !== "branding") return res.status(401).json({ error: "Authentication required." });
+        const trustedWatchdog = secretMatches &&
+            ((mode === "launch-poll" && req.method === "GET") ||
+             (mode === "launch-ack" && req.method === "POST"));
+        const trustedTunnelSync = req.method === "POST" &&
+            !mode &&
+            secretMatches;
+
+        if (!token && mode !== "branding" && !trustedWatchdog) {
+            return res.status(401).json({ error: "Authentication required." });
+        }
+
         const { getApps, initializeApp, cert } = await import("firebase-admin/app");
         const { getAuth } = await import("firebase-admin/auth");
         const { getFirestore, FieldValue } = await import("firebase-admin/firestore");
@@ -56,13 +65,74 @@ export default async function handler(req, res) {
 
         const auth = getAuth(app);
         let decoded = null;
-        if (token && !trustedTunnelSync) {
+        if (token && !trustedTunnelSync && !trustedWatchdog) {
             try { decoded = await auth.verifyIdToken(token); } catch { return res.status(401).json({ error: "Invalid or expired login session." }); }
         }
         const ownerUid = process.env.OWNER_UID;
         const db = getFirestore(app);
 
-        if (req.query?.mode === "branding") {
+        if (mode === "launch-poll") {
+            if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed." });
+            if (!trustedWatchdog) return res.status(401).json({ error: "Watchdog authentication failed." });
+            const launchRef = db.collection("privateConfig").doc("launchCommands");
+            const snapshot = await launchRef.get();
+            const data = snapshot.exists ? snapshot.data() : {};
+            const pending = data?.status === "queued" && typeof data?.requestId === "string";
+            return res.status(200).json({
+                pending,
+                requestId: pending ? data.requestId : null
+            });
+        }
+
+        if (mode === "launch-ack") {
+            if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
+            if (!trustedWatchdog) return res.status(401).json({ error: "Watchdog authentication failed." });
+            const requestId = String(req.body?.requestId || "");
+            if (!requestId || requestId.length > 80) return res.status(400).json({ error: "Invalid launch request ID." });
+            const launchRef = db.collection("privateConfig").doc("launchCommands");
+            const snapshot = await launchRef.get();
+            const data = snapshot.exists ? snapshot.data() : {};
+            if (data?.requestId === requestId && data?.status === "queued") {
+                await launchRef.set({
+                    status: "completed",
+                    completedAt: FieldValue.serverTimestamp()
+                }, { merge: true });
+            }
+            return res.status(200).json({ success: true });
+        }
+
+        if (mode === "launch-commands") {
+            if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
+            if (!decoded || !ownerUid || decoded.uid !== ownerUid || decoded.firebase?.sign_in_provider === "anonymous") {
+                return res.status(403).json({ error: "Only the Axon owner can launch AI services." });
+            }
+            const launchRef = db.collection("privateConfig").doc("launchCommands");
+            const existing = await launchRef.get();
+            const current = existing.exists ? existing.data() : {};
+            if (current?.status === "queued" && typeof current.requestId === "string") {
+                return res.status(200).json({
+                    success: true,
+                    queued: true,
+                    alreadyQueued: true,
+                    requestId: current.requestId
+                });
+            }
+            const requestId = randomUUID();
+            await launchRef.set({
+                requestId,
+                status: "queued",
+                requestedAt: FieldValue.serverTimestamp(),
+                requestedBy: decoded.uid
+            }, { merge: true });
+            return res.status(200).json({
+                success: true,
+                queued: true,
+                alreadyQueued: false,
+                requestId
+            });
+        }
+
+        if (mode === "branding") {
             const brandingRef = db.collection("publicConfig").doc("branding");
             if (req.method === "GET") {
                 const snapshot = await brandingRef.get();
